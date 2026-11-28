@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=DeepCool Digital
+Comment=Control the display of your DeepCool Digital cooler
+Exec=deepcool-digital-tray
+Icon=deepcool-digital
+Categories=System;Settings;HardwareSettings;
+Keywords=deepcool;cooler;temperature;display;
+StartupNotify=false
+X-GNOME-Autostart-enabled=true

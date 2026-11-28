@@ -1,260 +1,193 @@
-# 🌡️ Deepcool Digital Linux Driver
+# 🌡️ DeepCool Digital for Linux
 
 <div align="center">
 
-![License](https://img.shields.io/badge/license-MIT-blue.svg)
+![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg)
 ![Platform](https://img.shields.io/badge/platform-Linux-green.svg)
 ![Distro](https://img.shields.io/badge/distro-Ubuntu%20%7C%20Debian%20%7C%20Mint-orange.svg)
-![Version](https://img.shields.io/badge/version-1.0.1-brightgreen.svg)
+![Version](https://img.shields.io/badge/version-2.0.0-brightgreen.svg)
 ![GitHub stars](https://img.shields.io/github/stars/philling-dev/deepcool-digital-linux?style=social)
 
-**Professional Linux driver for Deepcool Digital CPU coolers**  
-*Real-time CPU temperature display on your cooler's built-in screen*
+**The DeepCool Digital experience on Linux: a ready-to-install package with a tray app**  
+*Real-time CPU temperature and usage on your cooler's built-in display*
 
-[📥 **Download**](#-installation) • [📚 **Documentation**](#-usage) • [🐛 **Issues**](../../issues) • [💖 **Support**](#-support-development)
+[📥 **Install**](#-installation) • [🖱️ **Tray app**](#️-tray-app) • [🐛 **Issues**](../../issues) • [💖 **Support**](#-support-development)
 
 </div>
 
 ---
 
-## ⭐ **Key Features**
+This project packages the excellent [**deepcool-digital-linux**](https://github.com/Nortank12/deepcool-digital-linux) driver by **Nortank12** for Debian/Ubuntu and adds what the Windows software has and the command line doesn't: a **system tray app** to change the display settings with a click.
 
-🌡️ **Real-Time Monitoring**  
-- Live CPU temperature display on cooler screen
-- 750ms refresh rate for instant updates
-- Support for both Celsius and Fahrenheit
+## ⭐ Features
 
-⚙️ **Multiple Display Modes**  
-- `temp` - Temperature monitoring (default)
-- `usage` - CPU usage percentage
-- `auto` - Automatic mode switching
+🖥️ **Display driver** (by [Nortank12](https://github.com/Nortank12/deepcool-digital-linux))
+- CPU temperature, CPU usage and automatic switching (plus power, frequency and GPU data on devices that support it)
+- Celsius or Fahrenheit
+- High temperature alarm
+- Adjustable refresh interval
 
-🚨 **Smart Alarm System**  
-- Visual alerts at 85°C / 185°F
-- Configurable temperature thresholds
-- Command-line alarm control
+🖱️ **Tray app** (this project)
+- Change display mode, temperature unit, alarm and refresh interval from the panel
+- Optional CPU temperature next to the icon
+- Shows only the options your device supports
+- No password prompts for the logged-in user (polkit)
+- English and Portuguese
 
-🔧 **Professional Integration**  
-- Native systemd service support
-- Automatic boot initialization
-- Runs without root privileges
-- Clean installation and removal
+📦 **Packaging** (this project)
+- One `.deb` with everything: driver, systemd service, udev rule, tray app
+- Starts on boot, survives updates, removes cleanly
 
-## 🖥️ **Compatibility**
+## 🖥️ Compatibility
 
-### **Operating Systems**
-- ✅ **Ubuntu** 20.04+ (LTS versions recommended)
-- ✅ **Debian** 11+ (Bullseye, Bookworm, Testing)
-- ✅ **Linux Mint** 20+ (Tested on 22.1 Xia ✨)
-- ✅ **Pop!_OS** 20.04+ (Gaming-optimized)
-- ✅ **Ubuntu variants** (Kubuntu, Xubuntu, Lubuntu, etc.)
-- ✅ **Elementary OS**, **Zorin OS**, **KDE neon**
-- ✅ **All Debian-based** distributions
+**Systems:** Ubuntu 22.04+, Debian 12+, Linux Mint 21+, Pop!_OS and other Debian-based distributions (x86_64).
 
-### **Supported Hardware**
-| Device | Status | Tested |
-|--------|--------|--------|
-| **AK500S DIGITAL** | ✅ Fully Supported | ✅ Verified |
-| AK500 DIGITAL | ✅ Supported | ⚠️ Community |
-| AK400 DIGITAL | ✅ Supported | ⚠️ Community |
-| AK620 DIGITAL | ✅ Supported | ⚠️ Community |
-| AG400 DIGITAL | ✅ Supported | ⚠️ Community |
-| AG620 DIGITAL | ✅ Supported | ⚠️ Community |
-| LD240 | ✅ Supported | ⚠️ Community |
-| LD360 | ✅ Supported | ⚠️ Community |
+**Devices:** every device supported by the upstream driver — AK, AG, LS, LD, LP, LQ and CH series, including PRO, SE and G2 NYX variants. See the [upstream device list](https://github.com/Nortank12/deepcool-digital-linux/tree/main/device-list).
 
-## 📥 **Installation**
+Tested on Ubuntu 26.04 LTS with an **AK500S DIGITAL**.
 
-### **🚀 Method 1: Debian Package (Recommended)**
+## 📥 Installation
+
 ```bash
-# Download the latest release
-wget https://github.com/philling-dev/deepcool-digital-linux/releases/latest/download/deepcool-ak500s-digital_1.0.1_amd64.deb
-
-# Install the package (the service is enabled and started automatically)
-sudo apt install ./deepcool-ak500s-digital_1.0.1_amd64.deb
-
-# Check that it is running
-systemctl status deepcool-digital
+wget https://github.com/philling-dev/deepcool-digital-linux/releases/latest/download/deepcool-digital_2.0.0_amd64.deb
+sudo apt install ./deepcool-digital_2.0.0_amd64.deb
 ```
 
-### **⚡ Method 2: Automated Script**
+That's it: the display starts working right away and on every boot. Open **DeepCool Digital** from the app menu to show the tray icon (it starts automatically on the next login).
+
+Or with the install script:
+
 ```bash
-# One-line installation
 curl -fsSL https://raw.githubusercontent.com/philling-dev/deepcool-digital-linux/main/install.sh | bash
 ```
 
-### **🔧 Method 3: Manual Build**
+> **Upgrading from 1.x:** just install the new package. It replaces `deepcool-ak500s-digital` automatically. Note that the display modes are now called `cpu_temp` / `cpu_usage` / `auto`.
+
+## 🖱️ Tray app
+
+Click the icon in the top/bottom panel:
+
+| Menu | What it does |
+|------|--------------|
+| **Display** | What the cooler shows: automatic, CPU temperature, CPU usage... |
+| **Temperature unit** | °C or °F |
+| **Refresh interval** | 0.5 s, 1 s or 2 s |
+| **High temperature alarm** | Flashes the display above the device limit |
+| **Show CPU temperature in the panel** | Text next to the icon |
+| **Restart driver** | Restarts the service |
+
+> **GNOME users:** the tray needs the *AppIndicator* extension. It is enabled by default on Ubuntu; on other distributions install `gnome-shell-extension-appindicator`.
+
+## ⌨️ Command line
+
+The settings live in `/etc/default/deepcool-digital`:
+
 ```bash
-# Install dependencies
-sudo apt update
-sudo apt install git build-essential libusb-1.0-0-dev libudev-dev
-
-# Install Rust toolchain
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-source ~/.cargo/env
-
-# Clone and build
-git clone https://github.com/shakil89427/deepcool-ak500-digital-linux.git
-cd deepcool-ak500-digital-linux
-cargo build --release
-
-# Install system-wide
-sudo cp target/release/deepcool-digital-linux /usr/sbin/
-sudo systemctl enable --now deepcool-digital
+DEEPCOOL_ARGS="--mode auto --alarm"
 ```
 
-## 🔍 **Usage**
+Edit it and run `sudo systemctl restart deepcool-digital`. Main options:
 
-### **Basic Commands**
+| Option | Description |
+|--------|-------------|
+| `-m, --mode <MODE>` | Display mode (`auto`, `cpu_temp`, `cpu_usage`, ... depending on the device) |
+| `-s, --secondary <MODE>` | Secondary display mode (CH/LP series) |
+| `-u, --update <MS>` | Refresh interval, 100–2000 ms (default 1000) |
+| `-f, --fahrenheit` | Use °F |
+| `-a, --alarm` | Enable the alarm |
+| `-l, --list` | List connected devices |
+
+Run `deepcool-digital-linux --help` for all options. Useful commands:
+
 ```bash
-# List connected devices
-sudo deepcool-digital-linux --list
-
-# View help and options
-sudo deepcool-digital-linux --help
-
-# Run with temperature mode and alarm
-sudo deepcool-digital-linux --mode temp --alarm
-
-# Use Fahrenheit instead of Celsius
-sudo deepcool-digital-linux --fahrenheit
+systemctl status deepcool-digital        # service status
+journalctl -u deepcool-digital -f        # live logs
+deepcool-digital-linux --list            # detected devices
 ```
 
-### **Service Management**
-```bash
-# Check service status
-sudo systemctl status deepcool-digital
-
-# Start/Stop service
-sudo systemctl start deepcool-digital
-sudo systemctl stop deepcool-digital
-
-# View real-time logs
-sudo journalctl -u deepcool-digital -f
-```
-
-### **Configuration Options**
-| Option | Description | Example |
-|--------|-------------|---------|
-| `--mode <MODE>` | Display mode: temp, usage, auto | `--mode usage` |
-| `--fahrenheit` | Use Fahrenheit instead of Celsius | `--fahrenheit` |
-| `--alarm` | Enable temperature alarm | `--alarm` |
-| `--pid <ID>` | Specify device Product ID | `--pid 4` |
-| `--list` | List connected Deepcool devices | `--list` |
-
-## 🔧 **Troubleshooting**
+## 🔧 Troubleshooting
 
 <details>
-<summary><b>Device Not Detected</b></summary>
+<summary><b>Device not detected</b></summary>
 
 ```bash
-# Check if device is connected
-lsusb | grep -i deepcool
-
-# Verify permissions
-ls -la /dev/hidraw*
-
-# Reload udev rules
-sudo udevadm control --reload-rules
-sudo udevadm trigger
+lsusb | grep -i deepcool                 # is it connected? (vendor 3633)
+deepcool-digital-linux --list
+sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
+Make sure the cooler's USB cable is connected to an internal USB 2.0 header.
 </details>
 
 <details>
-<summary><b>Service Won't Start</b></summary>
+<summary><b>No tray icon</b></summary>
 
-```bash
-# Check detailed logs
-sudo journalctl -u deepcool-digital -n 50
-
-# Test manual execution
-sudo deepcool-digital-linux --list
-
-# Verify executable permissions
-sudo chmod +x /usr/sbin/deepcool-digital-linux
-```
+- Open **DeepCool Digital** from the app menu.
+- On GNOME, enable the AppIndicator extension (`gnome-shell-extension-appindicator`).
+- Run `deepcool-digital-tray` in a terminal to see errors.
 </details>
 
 <details>
-<summary><b>Permission Denied Errors</b></summary>
+<summary><b>Service won't start</b></summary>
 
 ```bash
-# Add user to plugdev group
-sudo usermod -a -G plugdev $USER
-
-# Reload udev rules
-sudo udevadm control --reload-rules
-sudo udevadm trigger
-
-# Logout and login again
+journalctl -u deepcool-digital -n 50
+cat /etc/default/deepcool-digital        # check the options
 ```
 </details>
 
-## 🗑️ **Uninstallation**
+## 🗑️ Uninstallation
 
 ```bash
-# Via package manager (if installed via .deb)
-sudo apt remove deepcool-ak500s-digital
-
-# Manual removal
-sudo systemctl stop deepcool-digital
-sudo systemctl disable deepcool-digital
-sudo rm /usr/sbin/deepcool-digital-linux
-sudo rm /etc/systemd/system/deepcool-digital.service
-sudo rm /etc/udev/rules.d/99-deepcool-digital.rules
-sudo systemctl daemon-reload
+sudo apt remove deepcool-digital         # keep settings
+sudo apt purge deepcool-digital          # also remove settings
 ```
 
-## 💖 **Support Development**
+## 🛠️ Building the package
 
-If this driver has been helpful to you, please consider supporting its continued development!
+```bash
+git clone https://github.com/philling-dev/deepcool-digital-linux.git
+cd deepcool-digital-linux
+packaging/build-deb.sh                   # output in dist/
+```
+
+The script downloads the pinned upstream driver release and verifies its SHA-256.
+
+## 📁 Repository layout
+
+```
+gui/deepcool-digital-tray     tray app (Python, GTK 3, AyatanaAppIndicator)
+packaging/build-deb.sh        builds the .deb
+packaging/files/              systemd service, udev rule, polkit policy, icons...
+install.sh                    downloads and installs the latest release
+```
+
+## 💖 Support Development
+
+If this project has been helpful to you, please consider supporting it!
 
 ### ☕ Buy me a coffee
 - **[coff.ee/philling](https://coff.ee/philling)**
 
 ### 🪙 Bitcoin
-To donate, copy the address below:
 ```
 1Lyy8GJignLbTUoTkR1HKSe8VTkzAvBMLm
 ```
 
-### **🎯 How Your Support Helps**
-- 🔧 **Development** of new features and improvements
-- 🐛 **Bug fixes** and rapid issue resolution
-- 📱 **Hardware support** expansion to new devices
-- 📚 **Documentation** and user guide improvements
-- ⚡ **Regular updates** and maintenance
+Please also consider supporting [Nortank12](https://github.com/Nortank12/deepcool-digital-linux), the author of the driver.
 
----
+## 🤝 Contributing
 
-## 🤝 **Contributing**
+Contributions are welcome! See the [Contributing Guide](CONTRIBUTING.md). Driver issues (new devices, wrong readings) belong in the [upstream repository](https://github.com/Nortank12/deepcool-digital-linux/issues).
 
-Contributions are welcome! Please see our [Contributing Guide](CONTRIBUTING.md) for details.
+## 📄 License
 
-### **How to Contribute**
-1. 🍴 Fork the repository
-2. 🌿 Create a feature branch (`git checkout -b feature/awesome-feature`)
-3. 📝 Commit your changes (`git commit -am 'Add awesome feature'`)
-4. 📤 Push to the branch (`git push origin feature/awesome-feature`)
-5. 🔄 Open a Pull Request
+[GPL-3.0](LICENSE). The bundled driver is [deepcool-digital-linux](https://github.com/Nortank12/deepcool-digital-linux) by Nortank12, distributed unmodified under GPL-3.0; its source code is available in the upstream repository at the tag used by each release.
 
-## 📄 **License**
+## 🙏 Acknowledgments
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 **Acknowledgments**
-
-- **Original driver base:** [shakil89427/deepcool-ak500-digital-linux](https://github.com/shakil89427/deepcool-ak500-digital-linux)
-- **Inspiration:** [Nortank12/deepcool-digital-linux](https://github.com/Nortank12/deepcool-digital-linux)
-- **Community testing and feedback**
-- **Deepcool for the excellent hardware**
-
-## 📊 **Project Statistics**
-
-![GitHub stars](https://img.shields.io/github/stars/philling-dev/deepcool-digital-linux?style=social)
-![GitHub forks](https://img.shields.io/github/forks/philling-dev/deepcool-digital-linux?style=social)
-![GitHub issues](https://img.shields.io/github/issues/philling-dev/deepcool-digital-linux)
-![GitHub downloads](https://img.shields.io/github/downloads/philling-dev/deepcool-digital-linux/total)
+- **[Nortank12/deepcool-digital-linux](https://github.com/Nortank12/deepcool-digital-linux)** — the driver and the device protocol work
+- **DeepCool** for the hardware
+- Everyone who tested and reported devices
 
 ---
 
@@ -262,8 +195,6 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 **⭐ If this project helped you, please give it a star! ⭐**
 
-*Made with ❤️ for the Linux (https://github.com/philling-dev)*
-
 </div>
 
-**Keywords:** `linux`, `deepcool`, `cpu cooler`, `driver`, `temperature`, `monitoring`, `digital display`, `ak500s`, `ak400`, `ak620`, `ag400`, `ag620`, `ld240`, `ld360`, `systemd`, `hardware control`
+**Keywords:** `linux`, `deepcool`, `cpu cooler`, `driver`, `temperature`, `monitoring`, `digital display`, `tray`, `ak500s`, `ak400`, `ak620`, `ag400`, `ag620`, `ld240`, `ld360`, `ubuntu`, `debian`

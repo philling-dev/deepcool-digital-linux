@@ -1,0 +1,38 @@
+#!/bin/sh
+# Writes the service options and restarts the service.
+# Called through pkexec by the tray app. Only whitelisted options are accepted.
+set -eu
+CONF=/etc/default/deepcool-digital
+ARGS=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --mode|--secondary)
+            case "${2:-}" in
+                auto|cpu_temp|cpu_usage|cpu_power|cpu_freq|gpu_temp|gpu_usage|gpu_power|cpu|gpu) ;;
+                *) echo "invalid mode: ${2:-}" >&2; exit 2 ;;
+            esac
+            ARGS="$ARGS $1 $2"; shift 2 ;;
+        --update)
+            case "${2:-}" in
+                ''|*[!0-9]*) echo "invalid interval" >&2; exit 2 ;;
+            esac
+            if [ "$2" -lt 100 ] || [ "$2" -gt 2000 ]; then echo "interval out of range" >&2; exit 2; fi
+            ARGS="$ARGS $1 $2"; shift 2 ;;
+        --fahrenheit|--alarm|--zeros)
+            ARGS="$ARGS $1"; shift ;;
+        --restart-only)
+            shift ;;
+        *) echo "invalid option: $1" >&2; exit 2 ;;
+    esac
+done
+if [ -n "$ARGS" ]; then
+    tmp=$(mktemp "$CONF.XXXXXX")
+    {
+        echo "# Options passed to deepcool-digital-linux by the systemd service."
+        echo "# Edited by the \"DeepCool Digital\" tray app. See: deepcool-digital-linux --help"
+        echo "DEEPCOOL_ARGS=\"${ARGS# }\""
+    } > "$tmp"
+    chmod 0644 "$tmp"
+    mv "$tmp" "$CONF"
+fi
+systemctl restart deepcool-digital.service

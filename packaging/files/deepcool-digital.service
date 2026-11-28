@@ -1,0 +1,13 @@
+[Unit]
+Description=DeepCool Digital cooler display
+After=multi-user.target
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/default/deepcool-digital
+ExecStart=/usr/sbin/deepcool-digital-linux $DEEPCOOL_ARGS
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

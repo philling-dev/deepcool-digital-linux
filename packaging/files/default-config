@@ -1,0 +1,5 @@
+# Options passed to deepcool-digital-linux by the systemd service.
+# Edited by the "DeepCool Digital" tray app; you can also edit it by hand
+# and run: sudo systemctl restart deepcool-digital
+# See: deepcool-digital-linux --help
+DEEPCOOL_ARGS="--mode auto --alarm"

@@ -1,0 +1,410 @@
+#!/usr/bin/python3
+"""DeepCool Digital tray app.
+
+A system tray icon to control the deepcool-digital-linux service, similar to
+the DeepCool Digital software on Windows: choose what the cooler display shows,
+the temperature unit, the alarm and the refresh interval. It can also show the
+CPU temperature next to the icon.
+
+Settings are stored in /etc/default/deepcool-digital and applied through
+pkexec + /usr/libexec/deepcool-digital/apply-config (no password needed for
+the logged-in user, see the polkit policy).
+"""
+
+import configparser
+import glob
+import locale
+import os
+import shlex
+import subprocess
+import sys
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("AyatanaAppIndicator3", "0.1")
+from gi.repository import AyatanaAppIndicator3 as AppIndicator  # noqa: E402
+from gi.repository import GLib, Gtk  # noqa: E402
+
+APP_ID = "deepcool-digital"
+VERSION = "2.0.0"
+DRIVER = "/usr/sbin/deepcool-digital-linux"
+HELPER = "/usr/libexec/deepcool-digital/apply-config"
+CONF = "/etc/default/deepcool-digital"
+SERVICE = "deepcool-digital.service"
+USER_CONF = os.path.join(GLib.get_user_config_dir(), APP_ID, "tray.ini")
+REPO_URL = "https://github.com/philling-dev/deepcool-digital-linux"
+UPSTREAM_URL = "https://github.com/Nortank12/deepcool-digital-linux"
+
+# ---------------------------------------------------------------- i18n
+
+_PT = (locale.getlocale()[0] or os.environ.get("LANG", "")).lower().startswith("pt")
+
+_STRINGS = {
+    "no_device": ("No DeepCool device found", "Nenhum cooler DeepCool encontrado"),
+    "running": ("running", "ativo"),
+    "stopped": ("stopped", "parado"),
+    "display": ("Display", "Exibir no display"),
+    "secondary": ("Secondary display", "Display secundário"),
+    "unit": ("Temperature unit", "Unidade de temperatura"),
+    "alarm": ("High temperature alarm", "Alarme de temperatura alta"),
+    "interval": ("Refresh interval", "Intervalo de atualização"),
+    "zeros": ("Show leading zeros", "Mostrar zeros à esquerda"),
+    "show_temp": ("Show CPU temperature in the panel", "Mostrar temperatura da CPU na barra"),
+    "restart": ("Restart driver", "Reiniciar driver"),
+    "rescan": ("Search for devices again", "Procurar dispositivos de novo"),
+    "about": ("About", "Sobre"),
+    "quit": ("Close this icon", "Fechar este ícone"),
+    "default": ("Device default", "Padrão do dispositivo"),
+    "error": ("Could not apply the settings", "Não foi possível aplicar as configurações"),
+    "about_text": (
+        "Tray app for the DeepCool Digital Linux driver.",
+        "Ícone de bandeja para o driver DeepCool Digital no Linux.",
+    ),
+}
+
+MODE_NAMES = {
+    "auto": ("Automatic (alternate)", "Automático (alterna)"),
+    "cpu_temp": ("CPU temperature", "Temperatura da CPU"),
+    "cpu_usage": ("CPU usage", "Uso da CPU"),
+    "cpu_power": ("CPU power", "Consumo da CPU"),
+    "cpu_freq": ("CPU frequency", "Frequência da CPU"),
+    "gpu_temp": ("GPU temperature", "Temperatura da GPU"),
+    "gpu_usage": ("GPU usage", "Uso da GPU"),
+    "gpu_power": ("GPU power", "Consumo da GPU"),
+    "cpu": ("CPU", "CPU"),
+    "gpu": ("GPU", "GPU"),
+}
+
+
+def _(key):
+    return _STRINGS[key][1 if _PT else 0]
+
+
+def mode_name(mode):
+    names = MODE_NAMES.get(mode)
+    return names[1 if _PT else 0] if names else mode
+
+
+# ------------------------------------------------------- device capabilities
+# Mirrors the device table in upstream src/main.rs (deepcool-digital-linux).
+
+_LP_MODES = ["cpu_usage", "cpu_temp", "cpu_power", "gpu_usage", "gpu_temp", "gpu_power"]
+
+
+def capabilities(pid):
+    """Return what the driver supports for a product ID."""
+    caps = {"modes": ["auto"], "secondary": [], "fahrenheit": True, "alarm": False, "zeros": False}
+    if 1 <= pid <= 4:  # AK series
+        caps.update(modes=["auto", "cpu_temp", "cpu_usage"], alarm=True)
+    elif pid == 6:  # LS series
+        caps.update(modes=["auto", "cpu_temp", "cpu_power"], alarm=True)
+    elif pid == 8:  # AG series
+        caps.update(modes=["auto", "cpu_temp", "cpu_usage"], alarm=True, fahrenheit=False)
+    elif pid == 10:  # LD series
+        caps.update(zeros=True)
+    elif pid == 12:  # LP series
+        caps.update(modes=_LP_MODES, secondary=_LP_MODES)
+    elif pid in (19, 22, 27):  # CH series gen 2
+        caps.update(modes=["auto", "cpu_freq", "gpu"])
+    elif pid in (5, 7, 21):  # CH series
+        caps.update(modes=["auto", "cpu_temp", "cpu_usage"], secondary=["gpu_temp", "gpu_usage"])
+    elif pid == 4352:  # CH510
+        caps.update(modes=["cpu", "gpu"])
+    return caps
+
+
+def list_devices():
+    """Return [(pid, name)] using `deepcool-digital-linux --list`."""
+    try:
+        out = subprocess.run([DRIVER, "--list"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    devices = []
+    for line in out.splitlines():
+        parts = [p.strip() for p in line.split("|")]
+        if len(parts) == 2 and parts[0].isdigit():
+            devices.append((int(parts[0]), parts[1]))
+    return devices
+
+
+# ---------------------------------------------------------------- settings
+
+def read_service_args():
+    """Parse DEEPCOOL_ARGS from the service config into a dict."""
+    args = {"mode": None, "secondary": None, "update": 1000,
+            "fahrenheit": False, "alarm": False, "zeros": False}
+    try:
+        with open(CONF) as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("DEEPCOOL_ARGS="):
+                    tokens = shlex.split(line.split("=", 1)[1])
+                    break
+            else:
+                tokens = []
+    except OSError:
+        tokens = []
+    i = 0
+    while i < len(tokens):
+        t = tokens[i]
+        if t in ("--mode", "-m") and i + 1 < len(tokens):
+            args["mode"] = tokens[i + 1]; i += 1
+        elif t in ("--secondary", "-s") and i + 1 < len(tokens):
+            args["secondary"] = tokens[i + 1]; i += 1
+        elif t in ("--update", "-u") and i + 1 < len(tokens) and tokens[i + 1].isdigit():
+            args["update"] = int(tokens[i + 1]); i += 1
+        elif t in ("--fahrenheit", "-f"):
+            args["fahrenheit"] = True
+        elif t in ("--alarm", "-a"):
+            args["alarm"] = True
+        elif t in ("--zeros", "-z"):
+            args["zeros"] = True
+        i += 1
+    return args
+
+
+def build_cli(args):
+    cli = []
+    if args["mode"]:
+        cli += ["--mode", args["mode"]]
+    if args["secondary"]:
+        cli += ["--secondary", args["secondary"]]
+    if args["update"] and args["update"] != 1000:
+        cli += ["--update", str(args["update"])]
+    for flag in ("fahrenheit", "alarm", "zeros"):
+        if args[flag]:
+            cli.append("--" + flag)
+    return cli
+
+
+def service_active():
+    r = subprocess.run(["systemctl", "is-active", "--quiet", SERVICE])
+    return r.returncode == 0
+
+
+# ---------------------------------------------------------- CPU temperature
+
+def find_cpu_temp_file():
+    """Locate the hwmon input matching what the driver shows (Tctl/Tdie/Package)."""
+    preferred = {"k10temp": ("Tctl", "Tdie"), "zenpower": ("Tdie", "Tctl"),
+                 "coretemp": ("Package id 0",), "asusec": ()}
+    for hwmon in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
+        try:
+            name = open(os.path.join(hwmon, "name")).read().strip()
+        except OSError:
+            continue
+        if name not in preferred:
+            continue
+        inputs = sorted(glob.glob(os.path.join(hwmon, "temp*_input")))
+        for label_wanted in preferred[name]:
+            for inp in inputs:
+                try:
+                    label = open(inp.replace("_input", "_label")).read().strip()
+                except OSError:
+                    continue
+                if label == label_wanted:
+                    return inp
+        if inputs:
+            return inputs[0]
+    return None
+
+
+# ---------------------------------------------------------------- tray app
+
+class Tray:
+    def __init__(self):
+        self.user_conf = configparser.ConfigParser()
+        self.user_conf.read(USER_CONF)
+        if not self.user_conf.has_section("tray"):
+            self.user_conf.add_section("tray")
+        self.temp_file = find_cpu_temp_file()
+        self.updating = False
+
+        self.ind = AppIndicator.Indicator.new(
+            APP_ID, "deepcool-digital-symbolic",
+            AppIndicator.IndicatorCategory.HARDWARE)
+        self.ind.set_status(AppIndicator.IndicatorStatus.ACTIVE)
+        self.ind.set_title("DeepCool Digital")
+
+        self.rescan()
+        GLib.timeout_add_seconds(2, self.tick)
+        self.tick()
+
+    # -- helpers
+    @property
+    def show_temp(self):
+        return self.user_conf.getboolean("tray", "show_temp", fallback=True)
+
+    def save_user_conf(self):
+        os.makedirs(os.path.dirname(USER_CONF), exist_ok=True)
+        with open(USER_CONF, "w") as f:
+            self.user_conf.write(f)
+
+    def rescan(self, *_a):
+        self.devices = list_devices()
+        self.pid, self.dev_name = self.devices[0] if self.devices else (0, None)
+        self.caps = capabilities(self.pid)
+        self.args = read_service_args()
+        self.build_menu()
+
+    def apply(self, **changes):
+        if self.updating:
+            return
+        new = dict(self.args, **changes)
+        cli = build_cli(new) or ["--restart-only"]
+        r = subprocess.run(["pkexec", HELPER] + cli, capture_output=True, text=True)
+        if r.returncode != 0:
+            self.error_dialog(r.stderr.strip())
+        self.args = read_service_args()
+        self.build_menu()
+
+    def error_dialog(self, detail):
+        d = Gtk.MessageDialog(message_type=Gtk.MessageType.ERROR,
+                              buttons=Gtk.ButtonsType.OK, text=_("error"))
+        if detail:
+            d.format_secondary_text(detail)
+        d.run()
+        d.destroy()
+
+    # -- menu
+    def radio_submenu(self, menu, title, options, current, on_pick):
+        item = Gtk.MenuItem(label=title)
+        sub = Gtk.Menu()
+        group = None
+        for value, label in options:
+            r = Gtk.RadioMenuItem.new_with_label_from_widget(group, label)
+            group = r
+            r.set_active(value == current)
+            r.connect("toggled", lambda w, v=value: w.get_active() and on_pick(v))
+            sub.append(r)
+        item.set_submenu(sub)
+        menu.append(item)
+
+    def check_item(self, menu, label, active, on_toggle):
+        c = Gtk.CheckMenuItem(label=label)
+        c.set_active(active)
+        c.connect("toggled", lambda w: on_toggle(w.get_active()))
+        menu.append(c)
+
+    def build_menu(self):
+        self.updating = True
+        menu = Gtk.Menu()
+        caps, args = self.caps, self.args
+
+        if self.dev_name:
+            state = _("running") if service_active() else _("stopped")
+            header = Gtk.MenuItem(label=f"{self.dev_name}  ({state})")
+        else:
+            header = Gtk.MenuItem(label=_("no_device"))
+        header.set_sensitive(False)
+        menu.append(header)
+        menu.append(Gtk.SeparatorMenuItem())
+
+        if self.dev_name:
+            modes = caps["modes"]
+            current = args["mode"] if args["mode"] in modes else None
+            options = [(m, mode_name(m)) for m in modes]
+            if current is None:
+                options.insert(0, (None, _("default")))
+            self.radio_submenu(menu, _("display"), options, current,
+                               lambda v: self.apply(mode=v))
+
+            if caps["secondary"]:
+                sec = caps["secondary"]
+                cur = args["secondary"] if args["secondary"] in sec else None
+                self.radio_submenu(menu, _("secondary"),
+                                   [(None, _("default"))] + [(m, mode_name(m)) for m in sec],
+                                   cur, lambda v: self.apply(secondary=v))
+
+            if caps["fahrenheit"]:
+                self.radio_submenu(menu, _("unit"), [(False, "°C"), (True, "°F")],
+                                   args["fahrenheit"], lambda v: self.apply(fahrenheit=v))
+
+            self.radio_submenu(menu, _("interval"),
+                               [(500, "0,5 s" if _PT else "0.5 s"), (1000, "1 s"), (2000, "2 s")],
+                               args["update"], lambda v: self.apply(update=v))
+
+            if caps["alarm"]:
+                self.check_item(menu, _("alarm"), args["alarm"],
+                                lambda v: self.apply(alarm=v))
+            if caps["zeros"]:
+                self.check_item(menu, _("zeros"), args["zeros"],
+                                lambda v: self.apply(zeros=v))
+            menu.append(Gtk.SeparatorMenuItem())
+
+        if self.temp_file:
+            self.check_item(menu, _("show_temp"), self.show_temp, self.toggle_show_temp)
+
+        if self.dev_name:
+            item = Gtk.MenuItem(label=_("restart"))
+            item.connect("activate", lambda *_a: self.apply())
+            menu.append(item)
+        item = Gtk.MenuItem(label=_("rescan"))
+        item.connect("activate", self.rescan)
+        menu.append(item)
+
+        menu.append(Gtk.SeparatorMenuItem())
+        item = Gtk.MenuItem(label=_("about"))
+        item.connect("activate", self.about)
+        menu.append(item)
+        item = Gtk.MenuItem(label=_("quit"))
+        item.connect("activate", lambda *_a: Gtk.main_quit())
+        menu.append(item)
+
+        menu.show_all()
+        self.ind.set_menu(menu)
+        self.updating = False
+
+    def toggle_show_temp(self, active):
+        self.user_conf.set("tray", "show_temp", "true" if active else "false")
+        self.save_user_conf()
+        self.tick()
+
+    def about(self, *_a):
+        d = Gtk.AboutDialog()
+        d.set_program_name("DeepCool Digital")
+        d.set_version(VERSION)
+        d.set_logo_icon_name("deepcool-digital")
+        d.set_comments(_("about_text"))
+        d.set_website(REPO_URL)
+        d.set_license_type(Gtk.License.GPL_3_0)
+        d.set_authors(["philling-dev (tray app, packaging)",
+                       f"Nortank12 (driver) {UPSTREAM_URL}"])
+        d.run()
+        d.destroy()
+
+    # -- periodic update
+    def tick(self):
+        label = ""
+        if self.show_temp and self.temp_file:
+            try:
+                milli = int(open(self.temp_file).read().strip())
+                c = milli / 1000
+                label = f"{c * 9 / 5 + 32:.0f}°F" if self.args["fahrenheit"] else f"{c:.0f}°C"
+            except (OSError, ValueError):
+                pass
+        self.ind.set_label(label, "100°C")
+        return True
+
+
+def main():
+    if not os.path.exists(DRIVER):
+        print(f"{DRIVER} not found", file=sys.stderr)
+        return 1
+    # Single instance: keep a lock for the lifetime of the process
+    import fcntl
+    lock_path = os.path.join(GLib.get_user_runtime_dir(), f"{APP_ID}-tray.lock")
+    lock = open(lock_path, "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return 0
+    GLib.set_prgname(APP_ID)
+    Tray()
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
