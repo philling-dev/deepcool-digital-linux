@@ -1,4 +1,4 @@
-# 🤝 Contributing Guide
+# Contributing Guide
 
 Thank you for your interest in contributing to **DeepCool Digital for Linux**!
 
