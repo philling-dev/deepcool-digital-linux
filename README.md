@@ -5,7 +5,7 @@
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Platform](https://img.shields.io/badge/platform-Linux-green.svg)
 ![Distro](https://img.shields.io/badge/distro-Ubuntu%20%7C%20Debian%20%7C%20Mint-orange.svg)
-![Version](https://img.shields.io/badge/version-1.0.0-brightgreen.svg)
+![Version](https://img.shields.io/badge/version-1.0.1-brightgreen.svg)
 ![GitHub stars](https://img.shields.io/github/stars/philling-dev/deepcool-digital-linux?style=social)
 
 **Professional Linux driver for Deepcool Digital CPU coolers**  
@@ -68,13 +68,13 @@
 ### **🚀 Method 1: Debian Package (Recommended)**
 ```bash
 # Download the latest release
-wget https://github.com/philling-dev/deepcool-digital-linux/releases/latest/download/deepcool-ak500s-digital_1.0.0_amd64.deb
+wget https://github.com/philling-dev/deepcool-digital-linux/releases/latest/download/deepcool-ak500s-digital_1.0.1_amd64.deb
 
-# Install the package
-sudo dpkg -i deepcool-ak500s-digital_1.0.0_amd64.deb
+# Install the package (the service is enabled and started automatically)
+sudo apt install ./deepcool-ak500s-digital_1.0.1_amd64.deb
 
-# Start the service
-sudo systemctl start deepcool-digital
+# Check that it is running
+systemctl status deepcool-digital
 ```
 
 ### **⚡ Method 2: Automated Script**
